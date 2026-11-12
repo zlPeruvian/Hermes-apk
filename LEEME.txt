@@ -1,0 +1,8 @@
+HERMES APK (Capacitor)
+1. Crea un repositorio nuevo en GitHub (ej: hermes-apk), privado o publico.
+2. Sube TODO el contenido de esta carpeta, incluida .github/workflows/apk.yml
+   (si no se sube la carpeta oculta .github, crea el archivo a mano:
+    Add file > Create new file > nombre: .github/workflows/apk.yml > pega el contenido de apk.yml).
+3. Pestana Actions > "Compilar APK" > Run workflow. Tarda 5 a 10 minutos.
+4. Al terminar, abre la ejecucion y descarga el artefacto "hermes-apk" (zip con app-debug.apk).
+5. Pasa el APK al celular e instalalo (permite instalar de fuentes desconocidas).

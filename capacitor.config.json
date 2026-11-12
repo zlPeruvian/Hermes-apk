@@ -1,0 +1,6 @@
+{
+  "appId": "pe.hermes.app",
+  "appName": "Hermes",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}
