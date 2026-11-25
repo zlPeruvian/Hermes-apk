@@ -57,6 +57,28 @@ jobs:
           done
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17233B</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
 
+      - name: Menú "Hermes" al seleccionar texto en otras apps
+        run: |
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          filtros = """
+                  <intent-filter>
+                      <action android:name="android.intent.action.PROCESS_TEXT" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <data android:mimeType="text/plain" />
+                  </intent-filter>
+                  <intent-filter>
+                      <action android:name="android.intent.action.SEND" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <data android:mimeType="text/plain" />
+                  </intent-filter>
+          """
+          i = s.index('</activity>')
+          open(p, 'w', encoding='utf-8').write(s[:i] + filtros + '        ' + s[i:])
+          PY
+          grep -c PROCESS_TEXT android/app/src/main/AndroidManifest.xml
+
       - name: Sincronizar
         run: npx cap sync android
 
