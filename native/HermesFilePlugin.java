@@ -29,6 +29,18 @@ import java.io.OutputStream;
 @CapacitorPlugin(name = "HermesFile")
 public class HermesFilePlugin extends Plugin {
 
+    /** Texto seleccionado en otra app (menú «Hermes» o Compartir), a la espera de que la web lo lea. */
+    public static volatile String pendiente = null;
+
+    @PluginMethod
+    public void textoPendiente(PluginCall call) {
+        JSObject out = new JSObject();
+        String t = pendiente;
+        pendiente = null;
+        out.put("texto", t == null ? "" : t);
+        call.resolve(out);
+    }
+
     /** Abre el selector del sistema y guarda el permiso de lectura de forma permanente. */
     @PluginMethod
     public void pick(PluginCall call) {
