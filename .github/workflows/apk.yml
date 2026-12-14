@@ -43,17 +43,19 @@ jobs:
 
       - name: Código nativo e icono
         run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq imagemagick
           mkdir -p android/app/src/main/java/pe/hermes/app
           cp native/*.java android/app/src/main/java/pe/hermes/app/
           RES=android/app/src/main/res
           for d in mdpi:108 hdpi:162 xhdpi:216 xxhdpi:324 xxxhdpi:432; do
             n=${d%%:*}; s=${d##*:}
-            convert src-web/icons/maskable-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_foreground.png || true
+            convert src-web/icons/maskable-512.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_foreground.png
           done
           for d in mdpi:48 hdpi:72 xhdpi:96 xxhdpi:144 xxxhdpi:192; do
             n=${d%%:*}; s=${d##*:}
-            convert src-web/icons/icon-192.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png || true
-            convert src-web/icons/icon-192.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png || true
+            convert src-web/icons/icon-192.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher.png
+            convert src-web/icons/icon-192.png -resize ${s}x${s} $RES/mipmap-$n/ic_launcher_round.png
           done
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17233B</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
 
