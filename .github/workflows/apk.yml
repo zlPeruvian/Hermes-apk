@@ -57,6 +57,31 @@ jobs:
           done
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <color name="ic_launcher_background">#17233B</color>\n</resources>\n' > $RES/values/ic_launcher_background.xml
 
+      - name: Cámara y lectura de texto de libros físicos (ML Kit, sin internet)
+        run: |
+          sed -i "s#^dependencies {#dependencies {\n    implementation 'com.google.mlkit:text-recognition:16.0.1'#" android/app/build.gradle
+          grep -n "mlkit" android/app/build.gradle
+          mkdir -p android/app/src/main/res/xml
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<paths>\n    <cache-path name="hermes_scan" path="." />\n</paths>\n' > android/app/src/main/res/xml/hermes_paths.xml
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p, encoding='utf-8').read()
+          prov = """
+              <provider
+                  android:name="pe.hermes.app.HermesFileProvider"
+                  android:authorities="${applicationId}.hermesscan"
+                  android:exported="false"
+                  android:grantUriPermissions="true">
+                  <meta-data
+                      android:name="android.support.FILE_PROVIDER_PATHS"
+                      android:resource="@xml/hermes_paths" />
+              </provider>
+          """
+          i = s.index('</application>')
+          open(p, 'w', encoding='utf-8').write(s[:i] + prov + '    ' + s[i:])
+          PY
+          grep -c hermesscan android/app/src/main/AndroidManifest.xml
+
       - name: Menú "Hermes" al seleccionar texto en otras apps
         run: |
           python3 - <<'PY'
