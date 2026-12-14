@@ -1,9 +1,15 @@
 package pe.hermes.app;
 
 import android.app.Activity;
+import android.content.ClipData;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Matrix;
+import android.graphics.Rect;
+import android.media.ExifInterface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
@@ -12,13 +18,21 @@ import android.provider.OpenableColumns;
 import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
+import androidx.core.content.FileProvider;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
+
+import com.google.mlkit.vision.common.InputImage;
+import com.google.mlkit.vision.text.Text;
+import com.google.mlkit.vision.text.TextRecognition;
+import com.google.mlkit.vision.text.TextRecognizer;
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -143,6 +157,128 @@ public class HermesFilePlugin extends Plugin {
             call.resolve(out);
         } catch (Exception e) {
             call.reject("no se pudo guardar: " + e.getMessage());
+        }
+    }
+
+    /* ---------- Escanear texto de un libro físico con la cámara ---------- */
+
+    private File scanFile;
+
+    /** Abre la cámara del sistema, toma una foto y devuelve la foto con las líneas de texto detectadas. */
+    @PluginMethod
+    public void scan(PluginCall call) {
+        try {
+            scanFile = new File(getContext().getCacheDir(), "hermes-scan.jpg");
+            if (scanFile.exists()) scanFile.delete();
+            Uri out = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".hermesscan", scanFile);
+            Intent intent = new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            intent.putExtra(MediaStore.EXTRA_OUTPUT, out);
+            intent.setClipData(ClipData.newRawUri("", out));
+            intent.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivityForResult(call, intent, "scanResult");
+        } catch (Exception e) {
+            call.reject("no se pudo abrir la camara: " + e.getMessage());
+        }
+    }
+
+    @ActivityCallback
+    private void scanResult(PluginCall call, ActivityResult result) {
+        if (call == null) return;
+        final File f = scanFile;
+        if (result.getResultCode() != Activity.RESULT_OK || f == null || !f.exists() || f.length() == 0) {
+            call.reject("cancelado");
+            return;
+        }
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                procesarFoto(call, f);
+            }
+        }).start();
+    }
+
+    private void procesarFoto(final PluginCall call, final File f) {
+        try {
+            String path = f.getAbsolutePath();
+            BitmapFactory.Options o = new BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(path, o);
+            int max = Math.max(o.outWidth, o.outHeight), sample = 1;
+            while (max / sample > 2600) sample *= 2;
+            BitmapFactory.Options o2 = new BitmapFactory.Options();
+            o2.inSampleSize = sample;
+            Bitmap bmp = BitmapFactory.decodeFile(path, o2);
+            if (bmp == null) {
+                call.reject("no se pudo leer la foto");
+                return;
+            }
+            int rot = 0;
+            try {
+                ExifInterface ex = new ExifInterface(path);
+                int ori = ex.getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL);
+                if (ori == ExifInterface.ORIENTATION_ROTATE_90) rot = 90;
+                else if (ori == ExifInterface.ORIENTATION_ROTATE_180) rot = 180;
+                else if (ori == ExifInterface.ORIENTATION_ROTATE_270) rot = 270;
+            } catch (Exception ignored) {
+            }
+            if (rot != 0) {
+                Matrix m = new Matrix();
+                m.postRotate(rot);
+                Bitmap r = Bitmap.createBitmap(bmp, 0, 0, bmp.getWidth(), bmp.getHeight(), m, true);
+                if (r != bmp) bmp.recycle();
+                bmp = r;
+            }
+            final Bitmap fb = bmp;
+            final int w = fb.getWidth(), h = fb.getHeight();
+            float k = Math.min(1f, 1280f / Math.max(w, h));
+            Bitmap th = k < 1f ? Bitmap.createScaledBitmap(fb, Math.round(w * k), Math.round(h * k), true) : fb;
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            th.compress(Bitmap.CompressFormat.JPEG, 80, bo);
+            final String img = Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+
+            final TextRecognizer rec = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
+            rec.process(InputImage.fromBitmap(fb, 0))
+                    .addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<Text>() {
+                        @Override
+                        public void onSuccess(Text text) {
+                            try {
+                                JSArray lines = new JSArray();
+                                int b = 0;
+                                for (Text.TextBlock block : text.getTextBlocks()) {
+                                    for (Text.Line line : block.getLines()) {
+                                        Rect r = line.getBoundingBox();
+                                        if (r == null) continue;
+                                        JSObject l = new JSObject();
+                                        l.put("t", line.getText());
+                                        l.put("b", b);
+                                        l.put("x", Math.max(0, r.left * 10000 / w));
+                                        l.put("y", Math.max(0, r.top * 10000 / h));
+                                        l.put("w", Math.max(1, r.width() * 10000 / w));
+                                        l.put("h", Math.max(1, r.height() * 10000 / h));
+                                        lines.put(l);
+                                    }
+                                    b++;
+                                }
+                                JSObject out = new JSObject();
+                                out.put("image", img);
+                                out.put("lines", lines);
+                                call.resolve(out);
+                            } catch (Exception e) {
+                                call.reject("no se pudo preparar el texto: " + e.getMessage());
+                            }
+                            rec.close();
+                            f.delete();
+                        }
+                    })
+                    .addOnFailureListener(new com.google.android.gms.tasks.OnFailureListener() {
+                        @Override
+                        public void onFailure(Exception e) {
+                            call.reject("no se pudo leer el texto: " + e.getMessage());
+                            rec.close();
+                        }
+                    });
+        } catch (Throwable t) {
+            call.reject("no se pudo procesar la foto: " + t.getMessage());
         }
     }
 
