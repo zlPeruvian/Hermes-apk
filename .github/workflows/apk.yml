@@ -39,8 +39,8 @@ jobs:
             -e 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/#libs/#g' \
             www/index.html
           grep -c "cdnjs" www/index.html || true
-          sed -i "s#var APKVER=0;#var APKVER=${{ github.run_number }};#" www/index.html
-          grep -q "var APKVER=${{ github.run_number }};" www/index.html && echo "Versión ${{ github.run_number }} dentro de la app"
+          sed -i "s#var APKVER=0,#var APKVER=${{ github.run_number }},#" www/index.html
+          grep -q "var APKVER=${{ github.run_number }}," www/index.html && echo "Versión ${{ github.run_number }} dentro de la app"
 
       - name: Crear proyecto Android
         run: npx cap add android
