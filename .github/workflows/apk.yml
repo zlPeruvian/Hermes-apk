@@ -114,7 +114,9 @@ jobs:
           KS: ${{ secrets.HERMES_KEYSTORE }}
         run: |
           if [ -n "$KS" ]; then
-            mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore && echo "Firma fija aplicada"
+            echo "$KS" | base64 -d > android/app/hermes-debug.keystore
+            sed -i "s#^android {#android {\n    signingConfigs { debug { storeFile file('hermes-debug.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }#" android/app/build.gradle
+            grep -q "hermes-debug.keystore" android/app/build.gradle && echo "Firma fija aplicada"
           else
             echo "::warning::Falta el secreto HERMES_KEYSTORE: la APK sale con una firma nueva"
           fi
