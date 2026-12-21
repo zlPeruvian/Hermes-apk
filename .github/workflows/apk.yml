@@ -8,6 +8,8 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
 
@@ -37,6 +39,8 @@ jobs:
             -e 's#https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/#libs/#g' \
             www/index.html
           grep -c "cdnjs" www/index.html || true
+          sed -i "s#var APKVER=0;#var APKVER=${{ github.run_number }};#" www/index.html
+          grep -q "var APKVER=${{ github.run_number }};" www/index.html && echo "Versión ${{ github.run_number }} dentro de la app"
 
       - name: Crear proyecto Android
         run: npx cap add android
@@ -109,6 +113,11 @@ jobs:
       - name: Sincronizar
         run: npx cap sync android
 
+      - name: Número de versión (cada compilación es más nueva que la anterior)
+        run: |
+          sed -i -e "s#versionCode [0-9]*#versionCode ${{ github.run_number }}#" -e "s#versionName \"[^\"]*\"#versionName \"1.1.${{ github.run_number }}\"#" android/app/build.gradle
+          grep -n "versionCode\|versionName" android/app/build.gradle
+
       - name: Firma fija (para actualizar sin desinstalar)
         env:
           KS: ${{ secrets.HERMES_KEYSTORE }}
@@ -131,3 +140,16 @@ jobs:
         with:
           name: hermes-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publicar versión (los teléfonos con Hermes avisan al abrirse)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KS: ${{ secrets.HERMES_KEYSTORE }}
+          NOTAS: ${{ github.event.head_commit.message }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::warning::Sin firma fija no se publica: los teléfonos no podrían instalarla encima"
+            exit 0
+          fi
+          cp android/app/build/outputs/apk/debug/app-debug.apk Hermes.apk
+          gh release create "v${{ github.run_number }}" Hermes.apk --repo "${{ github.repository }}" --title "Hermes ${{ github.run_number }}" --notes "${NOTAS:-Compilación manual}"
