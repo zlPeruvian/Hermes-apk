@@ -109,6 +109,16 @@ jobs:
       - name: Sincronizar
         run: npx cap sync android
 
+      - name: Firma fija (para actualizar sin desinstalar)
+        env:
+          KS: ${{ secrets.HERMES_KEYSTORE }}
+        run: |
+          if [ -n "$KS" ]; then
+            mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore && echo "Firma fija aplicada"
+          else
+            echo "::warning::Falta el secreto HERMES_KEYSTORE: la APK sale con una firma nueva"
+          fi
+
       - name: Compilar APK
         working-directory: android
         run: |
